@@ -1,0 +1,116 @@
+import os
+from telegram import Update, ReplyKeyboardMarkup
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+
+# TOKEN ve ADMIN ID (Railway'den gelecek)
+TOKEN = os.getenv("TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID"))
+
+# Kullanıcı verileri
+user_step = {}
+user_data = {}
+
+# Menü
+menu = [
+    ["🛍 Products", "🛒 Order"],
+    ["💰 Price", "📲 Contact"]
+]
+
+# /start komutu
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🌍 Welcome to MirrorBrand Wholesale\n\n"
+        "📦 Ready stock\n🚚 Worldwide shipping\n💰 Best prices\n\n"
+        "Choose your language:\n🇬🇧 English\n🇹🇷 Türkçe\n🇸🇦 العربية"
+    )
+
+# Mesajları handle et
+async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_id = update.message.chat_id
+    text = update.message.text
+
+    # Dil seçimi → menü aç
+    if text.lower() in ["english", "türkçe", "العربية"]:
+        await update.message.reply_text(
+            "Please choose:",
+            reply_markup=ReplyKeyboardMarkup(menu, resize_keyboard=True)
+        )
+
+    # Ürünler
+    elif text == "🛍 Products":
+        await update.message.reply_text(
+            "👕 T-Shirts\n👟 Shoes\n🧥 Jackets\n🎒 Bags"
+        )
+
+    # Fiyat
+    elif text == "💰 Price":
+        await update.message.reply_text(
+            "💰 Prices depend on quantity.\n\nSend product + quantity to get best price."
+        )
+
+    # İletişim
+    elif text == "📲 Contact":
+        await update.message.reply_text(
+            "📲 Contact us:\nTelegram: @mirrorbrand_wholesale_bot"
+        )
+
+    # Sipariş başlat
+    elif text == "🛒 Order":
+        user_step[chat_id] = 1
+        user_data[chat_id] = {}
+        await update.message.reply_text("📝 Your Name?")
+
+    # Sipariş akışı
+    elif chat_id in user_step:
+        step = user_step[chat_id]
+
+        if step == 1:
+            user_data[chat_id]["name"] = text
+            user_step[chat_id] = 2
+            await update.message.reply_text("🌍 Country?")
+
+        elif step == 2:
+            user_data[chat_id]["country"] = text
+            user_step[chat_id] = 3
+            await update.message.reply_text("🛍 Product?")
+
+        elif step == 3:
+            user_data[chat_id]["product"] = text
+            user_step[chat_id] = 4
+            await update.message.reply_text("🔢 Quantity?")
+
+        elif step == 4:
+            user_data[chat_id]["quantity"] = text
+            user_step[chat_id] = 5
+            await update.message.reply_text("📲 WhatsApp Number?")
+
+        elif step == 5:
+            user_data[chat_id]["whatsapp"] = text
+
+            # ADMIN'a gönder
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=(
+                    "🛒 NEW ORDER\n\n"
+                    f"Name: {user_data[chat_id]['name']}\n"
+                    f"Country: {user_data[chat_id]['country']}\n"
+                    f"Product: {user_data[chat_id]['product']}\n"
+                    f"Quantity: {user_data[chat_id]['quantity']}\n"
+                    f"WhatsApp: {user_data[chat_id]['whatsapp']}"
+                )
+            )
+
+            await update.message.reply_text(
+                "✅ Order received!\nWe will contact you soon."
+            )
+
+            user_step.pop(chat_id)
+
+# Botu başlat
+app = ApplicationBuilder().token(TOKEN).build()
+
+app.add_handler(CommandHandler("start", start))
+app.add_handler(MessageHandler(filters.TEXT, handle))
+
+print("Bot çalışıyor...")
+app.run_polling()
